@@ -1,28 +1,22 @@
-// Mini Sistema de Gestión de Estudiantes
-// Programa de consola que permite registrar,
-// listar, buscar y procesar estudiantes.
-
-// Importamos readline para poder leer datos
-// ingresados por el usuario desde la consola
+"use strict";
 const readline = require("readline");
 
-// Interfaces
-
-// Interfaz que define la estructura
-// que debe tener un estudiante
 interface IEstudiante {
-    id: number;        // Identificador único
-    nombre: string;    // Nombre del estudiante
-    edad: number;      // Edad
-    carrera: string;   // Carrera que estudia
-    activo: boolean;   // Estado (activo / inactivo)
-    promedio: number;  // Promedio académico
+    id: number;
+    nombre: string;
+    edad: number;
+    carrera: string;
+    activo: boolean;
+    promedio: number;
 }
 
-// Clases
+interface IResultado<T> {
+    ok: boolean;
+    mensaje: string;
+    data?: T;
+}
 
-// Clase Estudiante que implementa la interfaz
-// IEstudiante para asegurar la estructura
+
 class Estudiante implements IEstudiante {
     constructor(
         public id: number,
@@ -34,136 +28,189 @@ class Estudiante implements IEstudiante {
     ) {}
 }
 
-// Clase que maneja toda la lógica del sistema
 class SistemaEstudiantes {
-    // Arreglo privado donde se almacenan los estudiantes
     private estudiantes: Estudiante[] = [];
 
-    // Método para agregar un estudiante
-    agregar(est: Estudiante): void {
-        // Validar que el ID no esté repetido
+    agregar(est: Estudiante): IResultado<Estudiante> {
         for (let e of this.estudiantes) {
             if (e.id === est.id) {
-                console.log("ID repetido.");
-                return;
+                return { ok: false, mensaje: "ID repetido." };
             }
         }
 
-        // Si no está repetido, se agrega al arreglo
-        this.estudiantes.push(est);
-        console.log("Estudiante agregado.");
-    }
-
-    // Mostrar todos los estudiantes registrados
-    listar(): void {
-        console.log("\nListado de estudiantes:");
-        for (let e of this.estudiantes) {
-            console.log(e);
+        if (est.edad < 15 || est.edad > 80) {
+            return { ok: false, mensaje: "Edad inválida (15 a 80)." };
         }
+
+        if (est.promedio < 0 || est.promedio > 10) {
+            return { ok: false, mensaje: "Promedio inválido (0 a 10)." };
+        }
+
+        this.estudiantes.push(est);
+        return { ok: true, mensaje: "Estudiante agregado.", data: est };
     }
 
-    // Buscar un estudiante por su ID
-    buscarPorId(id: number): Estudiante | null {
+    listar(): Estudiante[] {
+        return this.estudiantes;
+    }
+
+    buscarPorId(id: number): IResultado<Estudiante> {
         for (let e of this.estudiantes) {
             if (e.id === id) {
-                return e;
+                return { ok: true, mensaje: "Estudiante encontrado.", data: e };
             }
         }
-        return null; // Si no se encuentra
+        return { ok: false, mensaje: "Estudiante no encontrado." };
     }
 
-    // Mostrar solo los estudiantes activos
-    listarActivos(): void {
-        console.log("\nEstudiantes activos:");
+    actualizarPromedio(id: number, nuevoPromedio: number): IResultado<Estudiante> {
+        if (nuevoPromedio < 0 || nuevoPromedio > 10) {
+            return { ok: false, mensaje: "Promedio inválido." };
+        }
+
+        const res = this.buscarPorId(id);
+        if (!res.ok) return res;
+
+        res.data!.promedio = nuevoPromedio;
+        return { ok: true, mensaje: "Promedio actualizado.", data: res.data! };
+    }
+
+    cambiarEstado(id: number, activo: boolean): IResultado<Estudiante> {
+        const res = this.buscarPorId(id);
+        if (!res.ok) return res;
+
+        res.data!.activo = activo;
+        return { ok: true, mensaje: "Estado actualizado.", data: res.data! };
+    }
+
+    listarActivos(): Estudiante[] {
+        const activos: Estudiante[] = [];
         for (let e of this.estudiantes) {
-            if (e.activo) {
-                console.log(e);
-            }
+            if (e.activo) activos.push(e);
         }
+        return activos;
     }
 
-    // Calcular y mostrar el promedio general del curso
-    promedioGeneral(): void {
+    promedioGeneral(): number {
         let suma = 0;
-
-        // Se suman los promedios de todos los estudiantes
         for (let e of this.estudiantes) {
             suma += e.promedio;
         }
-
-        // Se calcula el promedio total
-        let promedio = suma / this.estudiantes.length;
-        console.log("\nPromedio general del curso:", promedio);
+        return this.estudiantes.length > 0 ? suma / this.estudiantes.length : 0;
     }
 }
 
-// Configuración de consola
-
-// Crear la interfaz de lectura desde la consola
 const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout
 });
 
-// Función que permite hacer preguntas al usuario
-// y esperar su respuesta de forma asíncrona
-function preguntar(pregunta: string): Promise<string> {
-    return new Promise(resolve => rl.question(pregunta, resolve));
+function preguntar(p: string): Promise<string> {
+    return new Promise(resolve => rl.question(p, resolve));
 }
 
-// Ejecución del programa
+async function leerNumero(
+    texto: string,
+    min?: number,
+    max?: number
+): Promise<number> {
+    while (true) {
+        const valor = Number(await preguntar(texto));
 
-async function ejecutar() {
-    console.log("=== MINI SISTEMA DE GESTIÓN DE ESTUDIANTES ===");
+        if (isNaN(valor)) {
+            console.log("Debe ingresar un número.");
+            continue;
+        }
 
-    // Se crea una instancia del sistema
-    const sistema = new SistemaEstudiantes();
+        if (min !== undefined && valor < min) {
+            console.log("El valor debe ser >= menor o igual.");
+            continue;
+        }
 
-    // Se solicitan los datos de 3 estudiantes
+        if (max !== undefined && valor > max) {
+            console.log("El valor debe ser <= mayor o igual.");
+            continue;
+        }
+
+        return valor;
+    }
+}
+
+async function leerIdExistente(
+    sistema: SistemaEstudiantes
+): Promise<number> {
+    while (true) {
+        const id = await leerNumero("ID del estudiante: ");
+        const res = sistema.buscarPorId(id);
+
+        if (!res.ok) {
+            console.log("Estudiante no encontrado. Intente nuevamente.");
+            continue;
+        }
+
+        return id;
+    }
+}
+
+function mostrarMenu(): void {
+    console.log(`
+MENÚ DEL SISTEMA 
+1. Agregar estudiantes
+2. Listar todos
+3. Buscar por ID
+4. Actualizar promedio
+5. Cambiar estado a inactivo
+6. Listar activos
+7. Promedio general
+`);
+}
+
+async function ejecutarDemo(sistema: SistemaEstudiantes): Promise<void> {
+    console.log("MINI SISTEMA DE GESTIÓN DE ESTUDIANTES");
+
     for (let i = 1; i <= 3; i++) {
-        console.log(`\nEstudiante ${i}`);
+        console.log("Estudiante: ");
 
-        const id = Number(await preguntar("ID: "));
+        const id = await leerNumero("ID: ");
         const nombre = await preguntar("Nombre: ");
-        const edad = Number(await preguntar("Edad: "));
+        const edad = await leerNumero("Edad: ", 15, 80);
         const carrera = await preguntar("Carrera: ");
-        const promedio = Number(await preguntar("Promedio: "));
+        const promedio = await leerNumero("Promedio: ", 0, 10);
 
-        // Se crea el estudiante y se agrega al sistema
-        sistema.agregar(
+        const res = sistema.agregar(
             new Estudiante(id, nombre, edad, carrera, true, promedio)
         );
+
+        console.log(res.mensaje);
+        if (!res.ok) i--;
     }
 
-    // Listar todos los estudiantes
-    sistema.listar();
+    console.log("Listado de estudiantes:");
+    console.log(sistema.listar());
 
-    // Buscar un estudiante por ID
-    const buscarId = Number(await preguntar("\nID a buscar: "));
-    const encontrado = sistema.buscarPorId(buscarId);
-    console.log(encontrado ? encontrado : "No encontrado");
+    console.log("Buscar estudiante");
+    const idValido = await leerIdExistente(sistema);
+    const encontrado = sistema.buscarPorId(idValido);
+    console.log(encontrado.data);
 
-    // Actualizar el promedio del estudiante encontrado
-    const nuevoProm = Number(await preguntar("\nNuevo promedio: "));
-    if (encontrado) {
-        encontrado.promedio = nuevoProm;
-    }
+    const nuevoProm = await leerNumero("Nuevo promedio: ", 0, 10);
+    console.log(sistema.actualizarPromedio(idValido, nuevoProm).mensaje);
 
-    // Cambiar el estado del estudiante a inactivo
-    if (encontrado) {
-        encontrado.activo = false;
-        console.log("Estado cambiado a inactivo.");
-    }
+    console.log(sistema.cambiarEstado(idValido, false).mensaje);
 
-    // Mostrar solo estudiantes activos
-    sistema.listarActivos();
+    console.log("Estudiantes activos:");
+    console.log(sistema.listarActivos());
 
-    // Mostrar el promedio general del curso
-    sistema.promedioGeneral();
+    console.log("Promedio general del curso:");
+    console.log(sistema.promedioGeneral());
 
-    // Cerrar la lectura de consola
     rl.close();
 }
 
-// Ejecutar el programa
-ejecutar();
+async function main() {
+    const sistema = new SistemaEstudiantes();
+    mostrarMenu();
+    await ejecutarDemo(sistema);
+}
+
+main();
